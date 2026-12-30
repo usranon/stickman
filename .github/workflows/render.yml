@@ -4,33 +4,42 @@ on:
   workflow_dispatch:
     inputs:
       world:
-        description: "World folder to render"
+        description: "Style to use ('both' only works with board mode to preview styles)"
         required: true
-        default: "engine"
+        default: "both"
         type: choice
         options:
+          - both
           - engine
-          - examples/fight
+          - example/fight
       mode:
-        description: "Render mode (run 'voice' first to get beats.json timestamps!)"
+        description: "align -> data.js | board -> sheet jpg | preview -> fast mp4 | render -> 1080p mp4"
         required: true
-        default: "voice"
+        default: "board"
         type: choice
         options:
-          - voice
-          - sheet
+          - board
+          - align
           - preview
-          - video
+          - render
       sheet_times:
-        description: "Timestamps for sheet mode (seconds, comma-separated)"
+        description: "Timestamps for board mode (or 'auto' for 12 evenly-spaced frames)"
         required: false
-        default: "0.5,3,6,9"
+        default: "auto"
+      quality:
+        description: "For 'render' mode: fast-1080p is 12x faster on cloud CPU; ultra-1080p is max AA"
+        required: false
+        default: "fast-1080p"
+        type: choice
+        options:
+          - fast-1080p
+          - ultra-1080p
       music_file:
-        description: "Optional music path (e.g. sound/music.mp3)"
+        description: "Optional music path (e.g. music.mp3)"
         required: false
         default: ""
       music_stop:
-        description: "Optional second to cut music (e.g. 8.5)"
+        description: "Optional second to cut music (e.g. 45.5)"
         required: false
         default: ""
 
@@ -40,7 +49,7 @@ permissions:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
 
     steps:
       - name: Checkout repository
@@ -51,86 +60,152 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Python dependencies
-        run: pip install kokoro-onnx soundfile numpy
-
-      - name: Cache & download Kokoro voice models (~350MB)
-        uses: actions/cache@v4
-        id: kokoro-cache
-        with:
-          path: |
-            voice/kokoro-v1.0.onnx
-            voice/voices-v1.0.bin
-          key: kokoro-models-v1.0
-
-      - name: Download Kokoro models if not cached
-        if: steps.kokoro-cache.outputs.cache-hit != 'true'
+      - name: Install FFmpeg
         run: |
-          curl -fL -o voice/kokoro-v1.0.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
-          curl -fL -o voice/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
 
-      - name: Generate voiceover (voice.wav + beats.json)
-        run: python voice/make_voice.py
-
-      - name: Commit voice/beats.json in voice mode
-        if: inputs.mode == 'voice'
+      - name: Prepare manual voice (align / preview / render)
+        if: inputs.mode != 'board'
         run: |
+          mkdir -p voice
+          if [ -f "voice.wav" ]; then
+            ffmpeg -y -v error -i "voice.wav" -ac 1 -ar 24000 "voice/voice.wav"
+          elif [ -f "voice.mp3" ]; then
+            ffmpeg -y -v error -i "voice.mp3" -ac 1 -ar 24000 "voice/voice.wav"
+          elif [ -f "voice/voice.mp3" ]; then
+            ffmpeg -y -v error -i "voice/voice.mp3" -ac 1 -ar 24000 "voice/voice.wav"
+          elif [ -f "voice/voice.wav" ]; then
+            echo "Using existing voice/voice.wav"
+          else
+            echo "ERROR: Upload voice.mp3 or voice.wav to the repo root first!"
+            exit 1
+          fi
+
+      - name: Align voice -> data.js
+        if: inputs.mode == 'align'
+        run: |
+          pip install faster-whisper
+          cat << 'EOF' > _align.py
+          import json, os, subprocess
+          from faster_whisper import WhisperModel
+
+          dur = float(subprocess.check_output(
+              ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", "voice/voice.wav"],
+              text=True
+          ).strip())
+
+          prompt = None
+          if os.path.exists("script.json"):
+              try:
+                  raw = json.load(open("script.json", encoding="utf8"))
+                  if isinstance(raw, list):
+                      parts = [x[0] if isinstance(x, list) else (x.get("text", "") if isinstance(x, dict) else str(x)) for x in raw]
+                      prompt = " ".join(parts)[:800]
+              except Exception:
+                  pass
+
+          model = WhisperModel("base.en", device="cpu", compute_type="int8")
+          segments, _ = model.transcribe("voice/voice.wav", word_timestamps=True, initial_prompt=prompt)
+
+          segs, words = [], []
+          for s in segments:
+              segs.append({"text": s.text.strip(), "s": round(s.start, 3), "e": round(s.end, 3)})
+              for w in (s.words or []):
+                  words.append([w.word.strip(), round(w.start, 3), round(w.end, 3)])
+
+          with open("data.js", "w", encoding="utf8") as f:
+              f.write(f"export const DURATION = {round(dur + 0.5, 3)};\n")
+              f.write("export const SEGMENTS = " + json.dumps(segs, indent=1) + ";\n")
+              f.write("export const WORDS = " + json.dumps(words) + ";\n")
+          print(f"Wrote data.js ({dur:.2f}s, {len(segs)} segments, {len(words)} words)")
+          EOF
+          python _align.py
+          rm -f _align.py
           mkdir -p output
-          cp voice/beats.json output/beats.json
-          cp voice/voice.wav output/voice.wav
+          cp data.js output/data.js
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add voice/beats.json
-          git diff --cached --quiet || (git commit -m "Align voice -> voice/beats.json" && git push)
+          git add data.js
+          git diff --cached --quiet || (git commit -m "Align voice -> data.js" && git push)
 
-      - name: Setup Node.js (visual render modes)
-        if: inputs.mode != 'voice'
+      - name: Setup Node.js & Chrome (board / preview / render)
+        if: inputs.mode != 'align'
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Install system tools & Node deps
-        if: inputs.mode != 'voice'
+      - name: Install render dependencies
+        if: inputs.mode != 'align'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg espeak-ng
           if ! command -v google-chrome >/dev/null 2>&1; then
             wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
             sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
           fi
           npm install
+          pip install numpy soundfile
 
-      - name: Patch Chrome flags for headless Linux runner
-        if: inputs.mode != 'voice'
+      - name: Patch render.mjs for headless Linux cloud runner
+        if: inputs.mode != 'align'
         run: |
-          node -e "
-          const fs = require('fs');
+          cat << 'EOF' > _patch.mjs
+          import fs from 'node:fs';
           let s = fs.readFileSync('render.mjs', 'utf8');
           s = s.replace(
-            \"args:['--enable-gpu','--ignore-gpu-blocklist']\",
-            \"args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--enable-gpu','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']\"
+            "args:['--enable-gpu','--ignore-gpu-blocklist']",
+            "args:['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--enable-gpu','--ignore-gpu-blocklist','--enable-unsafe-swiftshader']"
           );
+          if ("${{ inputs.quality }}" === "fast-1080p") {
+            s = s.replace("?ss=${mode==='preview'?1:2}&rs=${half?.5:1}", "?ss=1&mb=1&rs=${half?.5:1}");
+          }
           fs.writeFileSync('render.mjs', s);
-          "
+          EOF
+          node _patch.mjs
+          rm -f _patch.mjs
 
-      - name: Render visuals
-        if: inputs.mode != 'voice'
+      - name: Render board / preview / 1080p video
+        if: inputs.mode != 'align'
         run: |
           mkdir -p output
-          if [ "${{ inputs.mode }}" = "sheet" ]; then
-            node render.mjs "${{ inputs.world }}" sheet "${{ inputs.sheet_times }}" output/sheet.jpg
-          elif [ "${{ inputs.mode }}" = "preview" ]; then
-            node render.mjs "${{ inputs.world }}" preview output/picture.mp4
+          get_times() {
+            local W="$1"
+            if [ "${{ inputs.sheet_times }}" != "auto" ] && [ -n "${{ inputs.sheet_times }}" ]; then
+              echo "${{ inputs.sheet_times }}"
+            else
+              node -e "import('./$W/tl.js').then(m=>{const d=m.DURATION||10,n=12,a=[];for(let i=0;i<n;i++)a.push((0.3+(d-0.6)*i/(n-1)).toFixed(2));console.log(a.join(','));}).catch(()=>console.log('0.5,2,4,6,8,10'))"
+            fi
+          }
+
+          if [ "${{ inputs.mode }}" = "board" ]; then
+            if [ "${{ inputs.world }}" = "both" ]; then
+              node render.mjs engine sheet "$(get_times engine)" output/board_engine.jpg
+              node render.mjs example/fight sheet "$(get_times example/fight)" output/board_fight.jpg
+            else
+              if [ -f "shots.js" ]; then cp shots.js "${{ inputs.world }}/tl.js"; fi
+              node render.mjs "${{ inputs.world }}" sheet "$(get_times "${{ inputs.world }}")" output/board.jpg
+            fi
           else
-            node render.mjs "${{ inputs.world }}" video output/picture.mp4
+            if [ "${{ inputs.world }}" = "both" ]; then
+              echo "ERROR: Choose either 'engine' or 'example/fight' for preview/render!"
+              exit 1
+            fi
+            if [ -f "shots.js" ]; then cp shots.js "${{ inputs.world }}/tl.js"; fi
+            if [ "${{ inputs.mode }}" = "preview" ]; then
+              node render.mjs "${{ inputs.world }}" preview output/picture.mp4
+            else
+              node render.mjs "${{ inputs.world }}" video output/picture.mp4
+            fi
           fi
 
-      - name: Generate procedural SFX (sound/sfx.py) & mix audio
-        if: inputs.mode == 'preview' || inputs.mode == 'video'
+      - name: Run sfx.py & mix audio
+        if: inputs.mode == 'preview' || inputs.mode == 'render'
         run: |
-          if [ -f "sound/sfx.py" ]; then
+          if [ -f "sfx.py" ]; then
+            python sfx.py
+          elif [ -f "sound/sfx.py" ]; then
             python sound/sfx.py
           fi
+
           if [ -n "${{ inputs.music_file }}" ] && [ -f "${{ inputs.music_file }}" ]; then
             if [ -n "${{ inputs.music_stop }}" ]; then
               python sound/mix.py output/picture.mp4 output/final.mp4 "${{ inputs.music_file }}" "${{ inputs.music_stop }}"
@@ -140,10 +215,9 @@ jobs:
           else
             python sound/mix.py output/picture.mp4 output/final.mp4
           fi
-          cp -f voice/beats.json output/beats.json || true
 
       - name: Upload output artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rendered-${{ inputs.mode }}
+          name: out-${{ inputs.mode }}-${{ inputs.world == 'both' && 'both' || 'single' }}
           path: output/
