@@ -20,13 +20,11 @@ vec2 ground(vec3 p){
   int env=int(EB.x+.5);
   vec2 r=vec2(p.y,1.);
   if(env==0||env==2||env==3){
-    // back wall + side wall for cozy room / market / gym
     float bw=abs(p.z+3.6)-.15;
     if(env==0&&abs(p.x-2.0)<1.1&&abs(p.y-1.8)<.75)bw=max(bw,-(bx(p-vec3(2.,1.8,-3.6),vec3(.95,.6,.3),.02)));
     r=U(r,vec2(bw,2.));
     r=U(r,vec2(abs(p.x+6.5)-.15,2.));
   } else {
-    // sunny street + distant colorful houses
     float side=abs(p.z)<2.8?0.:.12;
     r=vec2(p.y-side,1.);
     if(p.z<-4.2&&p.z>-11.){
@@ -48,24 +46,21 @@ vec2 human(vec3 p,int o,int c){
   float t=sm(bn(p,J[o]+vec4(0,-.02,0,.02),J[o+1]),length((bl-vec3(0,-.06,0)*s)/(vec3(.95,1.05,1.15)*s))-.21*s,.08);
   float ar=min(limb(p,o+4,o+5,o+6),limb(p,o+7,o+8,o+9)),lg=min(limb(p,o+10,o+11,o+12),limb(p,o+13,o+14,o+15));
   vec2 r=vec2(sm(t,min(ar,lg),.05),10.+ib);
-  // hands
   float gl=min(length(p-J[o+6].xyz)-.07*s,length(p-J[o+9].xyz)-.07*s); r=U(r,vec2(gl,15.+ib));
-  // shoes or bare feet
   float fm=(c==0)?EB.z:0.;
   for(int i=0;i<2;i++){int k=o+12+i*3;vec3 b=frm(p,J[k].xyz-vec3(0,.045*s,0),gF[c],vec3(0,1,0));
     float d=bx(b-vec3(.045*s,0,0),vec3(.12,.045,.065)*s,.04); r=U(r,vec2(d,(fm>.5&&c==0)?13.:12.+ib));}
-  // head + hair
   vec3 h=frm(p,J[o+3].xyz,hF[c],hU[c]); float sq=FA[c].w; vec3 hs=h/vec3(1.,1.-.09*sq,1.+.05*sq);
   float hd=length(hs/vec3(1.,.96,1.)/s)*s-.22*s; hd=sm(hd,length(h-vec3(.22,-.03,0)*s)-.022*s,.02);
   vec2 rh=vec2(hd,15.+ib);
   float hr=length((h-vec3(-.03,.06,0)*s)/vec3(1.,.9,1.))-.21*s;
   hr=max(hr,-(dot(h,normalize(vec3(.95,-.32,0)))-.07*s));
-  if(c==1&&EB.y<.5){ // Mom's cozy back hair bun
+  if(c==1&&EB.y<.5){
     hr=sm(hr,length(h-vec3(-.22,.05,0)*s)-.095*s,.03);
-  } else if(c==1&&EB.y>.5&&EB.y<1.5){ // Mr. Leo's cap
+  } else if(c==1&&EB.y>.5&&EB.y<1.5){
     float cap=bx(h-vec3(.03,.17,0)*s,vec3(.22,.06,.20)*s,.05);
     hr=min(hr,cap);
-  } else { // Hero tuft
+  } else {
     float tf=length(h-vec3(.03,.23,.02)*s)-.06*s; hr=sm(hr,tf,.03);
   }
   rh=U(rh,vec2(hr,16.+ib));
@@ -79,42 +74,42 @@ vec2 props(vec3 p){
     vec3 q=ry(p-PR[i].xyz, PR2[i].w); vec3 sc=max(PR2[i].xyz,vec3(.1));
     float bd=length(q)-3.5*max(sc.x,max(sc.y,sc.z)); if(bd>.5)continue;
     float d=1e3;
-    if(tp<1.5){ // 1: bulging trash bag
+    if(tp<1.5){
       d=sm(length(q/vec3(.34,.42,.34)/sc)-1.,length(q-vec3(0,.46,0)*sc)-.12*sc.x,.08);
-    } else if(tp<2.5){ // 2: iron weight plates stack
+    } else if(tp<2.5){
       d=max(length(q.xz)-.32*sc.x,abs(q.y)-.18*sc.y);
-    } else if(tp<3.5){ // 3: white fridge body
+    } else if(tp<3.5){
       d=bx(q,vec3(.45,.95,.42)*sc,.04);
-    } else if(tp<4.5){ // 4: fridge door
+    } else if(tp<4.5){
       d=bx(q,vec3(.42,.92,.06)*sc,.02);
-    } else if(tp<5.5){ // 5: bed + weighted quilt
+    } else if(tp<5.5){
       d=bx(q,vec3(1.0,.32,.65)*sc,.06);
-    } else if(tp<6.5){ // 6: blue bicycle
+    } else if(tp<6.5){
       float w1=max(abs(length((q-vec3(-.55,.32,0)*sc).xy)-.30*sc.x)-.04,abs(q.z)-.04);
       float w2=max(abs(length((q-vec3(.55,.32,0)*sc).xy)-.30*sc.x)-.04,abs(q.z)-.04);
       float fr=bn(q,vec4(-.55*sc.x,.32*sc.y,0,.04),vec4(.42*sc.x,.65*sc.y,0,.04));
       fr=min(fr,bn(q,vec4(.42*sc.x,.65*sc.y,0,.04),vec4(.55*sc.x,.32*sc.y,0,.04)));
       d=min(min(w1,w2),fr);
-    } else if(tp<7.5){ // 7: yellow garbage truck
+    } else if(tp<7.5){
       float cab=bx(q-vec3(-1.35,.95,0)*sc,vec3(.75,.85,.95)*sc,.08);
       float box=bx(q-vec3(.55,1.25,0)*sc,vec3(1.45,1.15,1.0)*sc,.08);
       float bar=bn(q,vec4(2.08*sc.x,.55*sc.y,-.7*sc.z,.05),vec4(2.08*sc.x,.55*sc.y,.7*sc.z,.05));
       float wh=1e3;for(int w=0;w<4;w++){vec3 wp=vec3(w<2?-1.35:1.15,.35,(w%2==0?1.:-1.)*.95)*sc;wh=min(wh,max(length((q-wp).xy)-.35*sc.x,abs((q-wp).z)-.14*sc.z));}
       d=min(min(cab,box),min(bar,wh));
-    } else if(tp<8.5){ // 8: parked sedan car
+    } else if(tp<8.5){
       float body=bx(q-vec3(0,.42,0)*sc,vec3(1.45,.32,.78)*sc,.08);
       float top=bx(q-vec3(-.1,.82,0)*sc,vec3(.75,.28,.68)*sc,.08);
       d=min(body,top);
-    } else if(tp<9.5){ // 9: fruit stand
+    } else if(tp<9.5){
       d=bx(q,vec3(.9,.55,1.4)*sc,.04);
       d=min(d,bx(q-vec3(0,1.6,0)*sc,vec3(.95,.12,1.45)*sc,.03));
-    } else if(tp<10.5){ // 10: shelf
+    } else if(tp<10.5){
       d=bx(q,vec3(.35,1.1,1.3)*sc,.03);
-    } else if(tp<11.5){ // 11: gym lat-pulldown stack
+    } else if(tp<11.5){
       d=min(bx(q,vec3(.45,1.1,.45)*sc,.03),bx(q-vec3(0,1.6,-.3)*sc,vec3(.12,.08,.5)*sc,.02));
-    } else if(tp<12.5){ // 12: sneaker on floor
+    } else if(tp<12.5){
       d=bx(q,vec3(.16,.07,.09)*sc,.03);
-    } else { // 13: checkout counter / sofa couch
+    } else {
       d=bx(q,vec3(.75,.45,1.3)*sc,.06);
     }
     r=U(r,vec2(d,60.+tp));
@@ -172,27 +167,27 @@ vec4 col(vec3 p,float id,vec3 n){
   vec3 bl=frm(p,J[o+1].xyz,bF[ci],bU[ci]);
   if(l<10.5){
     float leg=bl.y<-.26*SC[ci]?1.:0.;
-    if(!rv)return vec4(leg>.5?vec3(.22,.32,.52):vec3(.20,.56,.96),0.); // Hero: royal blue hoodie + jeans
+    if(!rv)return vec4(leg>.5?vec3(.22,.32,.52):vec3(.20,.56,.96),0.);
     int role=int(EB.y+.5);
-    if(role==0)return vec4(leg>.5?vec3(.30,.32,.40):(bl.x>.06&&bl.y>-.25?vec3(.97,.96,.94):vec3(.95,.46,.60)),0.); // Mom: pink sweater + white apron
-    if(role==1)return vec4(leg>.5?vec3(.20,.26,.40):vec3(.96,.82,.18),0.); // Leo: yellow vest
-    return vec4(leg>.5?vec3(.20,.22,.28):vec3(.26,.74,.48),0.); // Sam/Trainer
+    if(role==0)return vec4(leg>.5?vec3(.30,.32,.40):(bl.x>.06&&bl.y>-.25?vec3(.97,.96,.94):vec3(.95,.46,.60)),0.);
+    if(role==1)return vec4(leg>.5?vec3(.20,.26,.40):vec3(.96,.82,.18),0.);
+    return vec4(leg>.5?vec3(.20,.22,.28):vec3(.26,.74,.48),0.);
   }
   if(l<12.5)return vec4(rv?vec3(.26,.22,.20):vec3(.96,.97,.99),0.);
-  if(l<13.5)return vec4(.98,.82,.72,0.); // bare toes / sock
+  if(l<13.5)return vec4(.98,.82,.72,0.);
   if(l<15.5){
     vec3 h=frm(p,J[o+3].xyz,hF[ci],hU[ci])/SC[ci]; vec3 c=vec3(.99,.85,.72); vec3 m=vec3(h.x,h.y,abs(h.z)); vec4 F=FA[ci];
     vec2 e=(m.yz-vec2(.035,.072))/vec2(.042*F.y,.026); float lid=1.-F.x*2.;
     if(h.x>.1&&length(e)<1.){if(e.x>lid)return vec4(c*.88,0.);vec2 pu=e-vec2(-.05,.0);return length(pu*vec2(1.,1.25))<.62?(length(pu-vec2(.28,.22))<.22?vec4(1.):vec4(.10,.08,.10,1.)):vec4(1.,1.,1.,1.);}
     if(h.x>.15&&abs(m.y-.095-.04*(F.y-1.)-(F.z<-.5?(m.z-.075)*.55-.006:0.))<.009&&abs(m.z-.075)<.034)return vec4(.30,.18,.12,1.);
-    if(rv&&EB.y>.5&&EB.y<1.5&&h.x>.14&&abs(h.y+.045)<.025&&m.z<.075)return vec4(.35,.22,.14,1.); // Leo's mustache
+    if(rv&&EB.y>.5&&EB.y<1.5&&h.x>.14&&abs(h.y+.045)<.025&&m.z<.075)return vec4(.35,.22,.14,1.);
     float my=-.085,mw=.05; vec2 q=vec2(m.z,h.y-my);
     if(h.x>.13){if(F.z<.5){if(abs(q.y-1.6*q.x*q.x*(F.z<-.5?-.6:1.))<.007&&q.x<mw)return vec4(.35,.14,.13,1.);}
       else{if(length(vec2(q.x,q.y)/vec2(.024,.030*F.z))<1.)return vec4(.35,.12,.13,1.);}}
     if(h.x>.11&&length(m.yz-vec2(-.035,.125))<.032)c=mix(c,vec3(1.,.60,.56),.55);
     return vec4(c,0.);
   }
-  if(rv&&EB.y>.5&&EB.y<1.5)return vec4(.95,.75,.15,0.); // Leo cap
+  if(rv&&EB.y>.5&&EB.y<1.5)return vec4(.95,.75,.15,0.);
   return vec4(.28,.18,.12,0.);
 }
 
@@ -213,4 +208,20 @@ void main(){
   vec4 c=col(p,h.y,n); float lit=1.;
   if(c.a<.5){float nl=dot(n,SUN);lit=smoothstep(.05,.12,nl);if(lit>0.)lit*=shade(p+n*.008);}else lit=-1.;
   o0=vec4(n,t); o1=vec4(c.rgb,floor(h.y*2.+.5)+(lit<0.?.75:lit*.25));
-}
+}`;
+export const CP=`#version 300 es
+precision highp float;uniform sampler2D A,B;uniform vec2 R;uniform float SS,TM;uniform vec4 AU;out vec4 o;
+float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
+vec4 a(ivec2 p){return texelFetch(A,clamp(p,ivec2(0),ivec2(R*SS)-1),0);}
+float I(ivec2 p){return floor(texelFetch(B,clamp(p,ivec2(0),ivec2(R*SS)-1),0).a);}
+void main(){vec3 s=vec3(0);int K=int(SS);
+  for(int y=0;y<K;y++)for(int x=0;x<K;x++){ivec2 p=ivec2(gl_FragCoord.xy)*K+ivec2(x,y);vec4 c=a(p),b=texelFetch(B,p,0);float id=floor(b.a),l=fract(b.a);
+    vec3 k=b.rgb;if(l<.7){float L=l*4.;vec3 sh=id<6.5?k*vec3(.68,.70,.78):k*vec3(.66,.64,.76);k=L<=1.?mix(sh,k*vec3(1.04,1.02,.98),L):k;}
+    float w=SS*clamp(2.0/c.w+.6,.9,2.);float e=0.;bool sky=id==199.;
+    for(int i=0;i<4;i++){float q=float(i)*.7854;ivec2 v=ivec2(round(vec2(cos(q),sin(q))*w));vec4 m=a(p+v),n=a(p-v);
+      float dd=abs(m.w+n.w-2.*c.w)/c.w;float tk=mix(1.,3.,smoothstep(3.,20.,c.w));e=max(e,smoothstep(.014*tk,.028*tk,dd));
+      float i1=I(p+v),i2=I(p-v);if(i1!=id||i2!=id){bool ter=(id<6.5||id==199.)&&(i1<6.5||i1==199.)&&(i2<6.5||i2==199.);e=max(e,ter&&c.w>10.?.25:1.);}
+      float nn=min(dot(m.xyz,n.xyz),min(dot(c.xyz,m.xyz),dot(c.xyz,n.xyz)));e=max(e,id<6.5?smoothstep(.25,.05,nn)*.5:smoothstep(.60,.42,nn));}
+    if(sky)e=0.;s+=mix(k,vec3(.10,.09,.13),e*.88);}
+  s/=float(K*K);o=vec4(s,1);}`;
