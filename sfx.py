@@ -1,7 +1,8 @@
 import os, json, numpy as np, soundfile as sf
 
 here = os.path.dirname(os.path.abspath(__file__))
-sfx_dir = os.path.join(here, "sfx")
+sound_dir = os.path.join(here, "sound")
+sfx_dir = os.path.join(sound_dir, "sfx")
 os.makedirs(sfx_dir, exist_ok=True)
 R = 48000
 
@@ -9,59 +10,51 @@ def save_wav(name, x):
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
     sf.write(os.path.join(sfx_dir, name), x.astype(np.float32), R)
 
-def whoosh(dur=0.8):
+def whoosh(dur=0.6):
     t = np.linspace(0, dur, int(dur * R))
-    noise = np.random.randn(len(t))
-    env = np.sin(np.pi * t / dur) ** 1.5
-    # simple moving average sweep
+    n = np.random.randn(len(t))
     k = max(3, int(R * 0.002))
-    smooth = np.convolve(noise, np.ones(k) / k, mode="same")
-    return (smooth * 0.7 + noise * 0.3) * env
+    return (np.convolve(n, np.ones(k)/k, "same") * 0.7 + n * 0.3) * (np.sin(np.pi * t / dur) ** 1.5)
 
 def boom(dur=1.4, f0=110, f1=28):
     t = np.linspace(0, dur, int(dur * R))
     freq = f0 * (f1 / f0) ** (t / dur)
-    phase = 2 * np.pi * np.cumsum(freq) / R
-    sub = np.sin(phase) * np.exp(-3.2 * t)
-    hit = np.random.randn(len(t)) * np.exp(-25 * t) * 0.6
-    return sub + hit
+    sub = np.sin(2 * np.pi * np.cumsum(freq) / R) * np.exp(-3.2 * t)
+    return sub + np.random.randn(len(t)) * np.exp(-25 * t) * 0.6
 
-def riser(dur=2.0, f0=120, f1=680):
+def clang(dur=0.9, f=420):
     t = np.linspace(0, dur, int(dur * R))
-    freq = f0 * (f1 / f0) ** (t / dur)
-    phase = 2 * np.pi * np.cumsum(freq) / R
-    env = (t / dur) ** 2
-    return (np.sin(phase) + 0.3 * np.random.randn(len(t))) * env
+    return (np.sin(2*np.pi*f*t) + 0.6*np.sin(2*np.pi*f*2.37*t) + 0.4*np.sin(2*np.pi*f*3.91*t)) * np.exp(-5 * t)
 
-def zap(dur=0.35):
+def horn(dur=0.55):
     t = np.linspace(0, dur, int(dur * R))
-    freq = 1400 * np.exp(-12 * t) + 120
-    phase = 2 * np.pi * np.cumsum(freq) / R
-    return np.sin(phase) * np.exp(-9 * t)
+    env = np.minimum(1, t/0.03) * np.minimum(1, (dur-t)/0.04)
+    return (np.sin(2*np.pi*220*t) + 0.7*np.sin(2*np.pi*277*t) + 0.4*np.sin(2*np.pi*440*t)) * env
 
-def chime(dur=1.2, freq=880):
+def skid(dur=1.6):
     t = np.linspace(0, dur, int(dur * R))
-    return (np.sin(2 * np.pi * freq * t) + 0.5 * np.sin(2 * np.pi * freq * 1.5 * t)) * np.exp(-4.0 * t)
+    n = np.random.randn(len(t))
+    screech = np.sin(2*np.pi*(950 - 250*t/dur)*t) * 0.25
+    return (n * 0.6 + screech) * np.sin(np.pi * t / dur)
 
-def tick(dur=0.06):
+def pop(dur=0.15):
     t = np.linspace(0, dur, int(dur * R))
-    return np.sin(2 * np.pi * 1800 * t) * np.exp(-80 * t)
+    return np.sin(2*np.pi*(600*np.exp(-18*t)+90)*t) * np.exp(-20*t)
 
-# Generate reusable SFX wav files
-save_wav("whoosh.wav", whoosh(0.8))
-save_wav("boom.wav", boom(1.5))
-save_wav("riser.wav", riser(2.0))
-save_wav("zap.wav", zap(0.35))
-save_wav("chime.wav", chime(1.2))
-save_wav("tick.wav", tick(0.06))
+def beep(dur=0.12, f=1400):
+    t = np.linspace(0, dur, int(dur * R))
+    return np.sin(2*np.pi*f*t) * np.minimum(1, t/0.01) * np.minimum(1, (dur-t)/0.01)
 
-# Format for sound/mix.py: [start_sec, "sfx/file.wav", volume_dB, max_len_sec]
-CUES = [
-    [0.2, "sfx/whoosh.wav", -18, 0.8],
-    [2.5, "sfx/boom.wav",   -12, 1.5],
-]
+save_wav("whoosh.wav", whoosh())
+save_wav("boom.wav", boom())
+save_wav("clang.wav", clang())
+save_wav("horn.wav", horn())
+save_wav("skid.wav", skid())
+save_wav("pop.wav", pop())
+save_wav("beep.wav", beep())
 
-with open(os.path.join(here, "cues.json"), "w") as f:
+# Will be synced precisely once data.js is generated
+CUES = []
+
+with open(os.path.join(sound_dir, "cues.json"), "w") as f:
     json.dump(CUES, f, indent=2)
-
-print(f"Generated {len(CUES)} SFX cues in sound/cues.json")
